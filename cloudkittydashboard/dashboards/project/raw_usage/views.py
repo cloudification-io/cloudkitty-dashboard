@@ -22,6 +22,7 @@ from keystoneauth1.exceptions import http as http_exceptions
 
 from cloudkittydashboard.api import cloudkitty as api
 from cloudkittydashboard.dashboards.project.raw_usage import forms
+from cloudkittydashboard import utils
 
 
 def _uses_v1_storage():
@@ -42,7 +43,7 @@ def _format_quantity(quantity):
 
 def _split_description(description):
     resource_key = next((
-        key for key in ('resource_id', 'id', 'instance_id')
+        key for key in utils.RESOURCE_ID_KEYS
         if description.get(key)
     ), None)
     hidden = {'id', 'project_id', 'resource_id', resource_key}

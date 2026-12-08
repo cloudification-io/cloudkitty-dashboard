@@ -32,6 +32,8 @@ rate_prefix = getattr(settings,
 rate_postfix = getattr(settings,
                        'OPENSTACK_CLOUDKITTY_RATE_POSTFIX', None)
 
+SUMMARY_PAGE_SIZE = 10000
+
 
 class IndexView(horizon_views.PageTitleMixin, generic.TemplateView):
     page_title = _("Rating Dashboard")
@@ -45,7 +47,7 @@ class IndexView(horizon_views.PageTitleMixin, generic.TemplateView):
         return start, end
 
     def _get_summary_for_period(self, client, tenant_id, begin, end,
-                                groupby=None):
+                                groupby=None, **paging):
         """Fetch summary data for a specific period."""
         try:
             kwargs = {
@@ -56,9 +58,39 @@ class IndexView(horizon_views.PageTitleMixin, generic.TemplateView):
             }
             if groupby:
                 kwargs['groupby'] = groupby
+            kwargs.update(paging)
             return client.summary.get_summary(**kwargs)
         except Exception:
             return {'results': [], 'total': 0}
+
+    def _get_summary_groups(self, client, tenant_id, begin, end, groupby):
+        """Fetch every group of a summary, page by page."""
+        groups = []
+        while True:
+            page = self._get_summary_for_period(
+                client, tenant_id, begin, end, groupby=groupby,
+                offset=len(groups), limit=SUMMARY_PAGE_SIZE)
+            results = page.get('results', [])
+            groups.extend(results)
+            if not results or len(groups) >= page.get('total', 0):
+                return groups
+
+    def _get_top_resources(self, client, tenant_id, begin, end, count=10):
+        """Rank the resources of a period by rate."""
+        rates = {}
+        # A summary leaves out the frames that lack one of its group keys.
+        for key in utils.RESOURCE_ID_KEYS:
+            groups = self._get_summary_groups(
+                client, tenant_id, begin, end, ['type', key])
+            for group in groups:
+                resource = (group.get('type'), group.get(key))
+                rates[resource] = rates.get(resource, 0) + group.get('rate', 0)
+        top = sorted(
+            rates.items(), key=lambda item: item[1], reverse=True)[:count]
+        return [
+            {'type': type_, 'resource_id': resource_id, 'rate': rate}
+            for (type_, resource_id), rate in top
+        ]
 
     def _calculate_forecast(self, current_total, days_elapsed, days_in_month):
         """Calculate forecasted month-end total based on current spending."""
@@ -102,15 +134,8 @@ class IndexView(horizon_views.PageTitleMixin, generic.TemplateView):
         forecast_total = self._calculate_forecast(
             current_month_total, days_elapsed, days_in_month)
 
-        # Fetch top cost generators (group by resource_id)
-        top_resources = self._get_summary_for_period(
-            client, tenant_id, current_month_start, now,
-            groupby=['type', 'resource_id'])
-        top_resources_data = sorted(
-            top_resources.get('results', []),
-            key=lambda x: x.get('rate', 0),
-            reverse=True
-        )[:10]
+        top_resources_data = self._get_top_resources(
+            client, tenant_id, current_month_start, now)
 
         # Format rates for display
         for item in current_month_data:

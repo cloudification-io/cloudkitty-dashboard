@@ -1,0 +1,11 @@
+---
+fixes:
+  - |
+    The "Top Cost Generators" table of the project Rating panel was empty
+    unless the collector grouped its metrics by ``resource_id``. The table
+    now reads the resource from the ``resource_id``, ``id`` and
+    ``instance_id`` group keys, and adds up a resource that has data under
+    more than one of them.
+  - |
+    The "Top Cost Generators" table ranks all resources of the month. It
+    used to rank only the first 100 groups that the summary API returned.
