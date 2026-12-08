@@ -14,6 +14,9 @@
 #
 
 
+RESOURCE_ID_KEYS = ('resource_id', 'id', 'instance_id')
+
+
 class TemplatizableDict(dict):
     """Class allowing to pass a dict to horizon templates"""
 
